@@ -5,24 +5,28 @@ public class ExpressionEvaluator
     public static double Evaluate(string infix)
     {
         var postfix = InfixToPostfix(infix);
-        return Calulate(postfix);
+        return Calculate(postfix);
     }
 
     private static string InfixToPostfix(string infix)
     {
         var stack = new Stack<char>();
         var postfix = string.Empty;
-        foreach (char item in infix)
+
+        for (int i = 0; i < infix.Length; i++)
         {
+            char item = infix[i];
+
             if (IsOperator(item))
             {
                 if (item == ')')
                 {
-                    do
+                    while (stack.Count > 0 && stack.Peek() != '(')
                     {
-                        postfix += stack.Pop();
-                    } while (stack.Peek() != '(');
-                    stack.Pop();
+                        postfix += stack.Pop() + " ";
+                    }
+                    if (stack.Count > 0)
+                        stack.Pop(); // Remove '('
                 }
                 else
                 {
@@ -34,7 +38,10 @@ public class ExpressionEvaluator
                         }
                         else
                         {
-                            postfix += stack.Pop();
+                            while (stack.Count > 0 && PriorityInfix(item) <= PriorityStack(stack.Peek()))
+                            {
+                                postfix += stack.Pop() + " ";
+                            }
                             stack.Push(item);
                         }
                     }
@@ -44,16 +51,26 @@ public class ExpressionEvaluator
                     }
                 }
             }
-            else
+            else if (char.IsDigit(item) || item == '.')
             {
-                postfix += item;
+                // Extract the complete number
+                string number = string.Empty;
+                while (i < infix.Length && (char.IsDigit(infix[i]) || infix[i] == '.'))
+                {
+                    number += infix[i];
+                    i++;
+                }
+                i--; // Adjust because the for will increase i
+                postfix += number + " ";
             }
         }
+
         while (stack.Count > 0)
         {
-            postfix += stack.Pop();
+            postfix += stack.Pop() + " ";
         }
-        return postfix;
+
+        return postfix.Trim();
     }
 
     private static bool IsOperator(char item) => item is '^' or '/' or '*' or '%' or '+' or '-' or '(' or ')';
@@ -76,32 +93,48 @@ public class ExpressionEvaluator
         _ => throw new Exception("Invalid expression."),
     };
 
-    private static double Calulate(string postfix)
+    private static double Calculate(string postfix)
     {
         var stack = new Stack<double>();
-        foreach (char item in postfix)
+        var tokens = postfix.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+        foreach (string token in tokens)
         {
-            if (IsOperator(item))
+            if (token.Length == 1 && IsOperator(token[0]))
             {
+                if (stack.Count < 2)
+                    throw new Exception("Invalid expression.");
+
                 var op2 = stack.Pop();
                 var op1 = stack.Pop();
-                stack.Push(Calulate(op1, item, op2));
+                stack.Push(Calculate(op1, token[0], op2));
             }
             else
             {
-                stack.Push(Convert.ToDouble(item.ToString()));
+                if (double.TryParse(token, out double number))
+                {
+                    stack.Push(number);
+                }
+                else
+                {
+                    throw new Exception("Invalid number in expression.");
+                }
             }
         }
-        return stack.Peek();
+
+        if (stack.Count != 1)
+            throw new Exception("Invalid expression.");
+
+        return stack.Pop();
     }
 
-    private static double Calulate(double op1, char item, double op2) => item switch
+    private static double Calculate(double op1, char item, double op2) => item switch
     {
         '*' => op1 * op2,
-        '/' => op1 / op2,
+        '/' => op2 != 0 ? op1 / op2 : throw new DivideByZeroException("Division by zero."),
         '^' => Math.Pow(op1, op2),
         '+' => op1 + op2,
         '-' => op1 - op2,
-        _ => throw new Exception("Invalid expression."),
+        _ => throw new Exception("Invalid operator."),
     };
 }
